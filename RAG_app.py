@@ -1,11 +1,21 @@
+
 # Logging configuration
 import logging
-import transformers.logging as hf_logging
 import warnings
 
 # Set log levels to ERROR
 logging.getLogger('langchain.text_splitter').setLevel(logging.ERROR)
-hf_logging.set_verbosity_error()
+
+# Set transformers logging to ERROR (if available)
+try:
+    from transformers.utils import logging as hf_logging
+    hf_logging.set_verbosity_error()
+except ImportError:
+    try:
+        import transformers
+        transformers.logging.set_verbosity_error()
+    except (ImportError, AttributeError):
+        pass
 
 # Filter Python warnings
 warnings.filterwarnings('ignore')
@@ -13,10 +23,11 @@ warnings.filterwarnings('ignore')
 # Load environment variables and set OpenAI API key
 from dotenv import load_dotenv
 import os
-import openai
+from openai import OpenAI
+
+client = OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
 
 load_dotenv()
-openai.api_key = os.getenv('OPENAI_API_KEY')
 
 # Configuration variables
 chunk_size = 500
@@ -68,31 +79,29 @@ def answer_question(question):
     """
     # Retrieve relevant text chunks
     relevant_chunks = retrieve_chunks(question)
-    
+
     # Join chunks into context string
     context = '\n\n'.join(relevant_chunks)
-    
+
     # Define system prompt
     system_prompt = "You are a knowledgeable assistant that answers questions based on the provided context. If the answer is not in the context, say you don't know."
-    
+
     # Build user prompt with context and question
     user_prompt = f"""Context:
 {context}
 
 Question: {question}
 Answer:"""
-    
+
     # Call OpenAI API
-    resp = openai.ChatCompletion.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ],
-        temperature=0.0,
-        max_tokens=500
-    )
-    
+    resp = client.chat.completions.create(model="gpt-3.5-turbo",
+    messages=[
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt}
+    ],
+    temperature=0.0,
+    max_tokens=500)
+
     # Return the assistant's response
     return resp.choices[0].message.content.strip()
 
